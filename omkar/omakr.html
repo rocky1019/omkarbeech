@@ -1,176 +1,489 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>3D Friend Card</title>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Friend Chaos Card — Single File</title>
 <style>
-  body {
-    margin: 0;
-    height: 100vh;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    background: radial-gradient(circle at center, #1e1e2f, #0d0d15);
-    overflow: hidden;
-    font-family: 'Segoe UI', sans-serif;
-    position: relative;
+  /* =====================
+     QUICK SETUP
+     1) Put friend's name in --friend-name
+     2) Replace --friend-photo with an image URL
+     Everything else is optional ✨
+  ====================== */
+  :root{
+    --friend-name:"Omkar"; /* ← change to your friend's name */
+--friend-photo: url(Screenshot\ 2025-08-15\ 003635.png);
+
+    /* Theme base colors */
+    --bg:#0b0b12; 
+    --card:#0f1025; 
+    --text:#e8ecff;
+    --accent:#7b68ee;
+    --good:#00ffa0;
+    --warn:#ffcc00;
+    --bad:#ff4d6d;
+
+    /* Skin toggles (JS also swaps) */
+    --skin: galaxy; /* galaxy|arcade|hellfire|frost|zombie */
   }
 
-  /* Background particles */
-  .particle {
-    position: absolute;
-    background: white;
-    border-radius: 50%;
-    opacity: 0.6;
-    animation: floatParticles linear infinite;
-  }
-  @keyframes floatParticles {
-    0% { transform: translateY(100vh) scale(0.5); opacity: 0; }
-    20% { opacity: 1; }
-    100% { transform: translateY(-10vh) scale(1); opacity: 0; }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Inter, Cantarell, "Helvetica Neue", Arial;
+    color:var(--text);
+    background: radial-gradient(1200px 800px at 70% -10%, #1d1b38 10%, transparent 60%), #05060f;
+    overflow:hidden;
   }
 
-  .card {
-    width: 300px;
-    height: 400px;
-    perspective: 1200px;
-    cursor: pointer;
-    position: relative;
-    border-radius: 15px;
-    animation: glow 3s infinite alternate;
+  /* Galaxy starfield canvas background */
+  #bg-stars{position:fixed; inset:0; z-index:0; display:block;}
+
+  /* Global FX Canvases / Overlays */
+  #fx-lightning, #fx-burst{position:fixed; inset:0; z-index:6; pointer-events:none}
+  #fx-burst{z-index:8}
+  #fx-flash{position:fixed; inset:0; background:#fff; opacity:0; pointer-events:none; z-index:9}
+  #fx-flash.flash{animation:flash 0.45s ease}
+  @keyframes flash{0%{opacity:0} 10%{opacity:1} 100%{opacity:0}}
+
+  /* HUD crosshair */
+  #fx-hud{position:fixed; inset:0; z-index:7; pointer-events:none; display:none}
+  #fx-hud.active{display:block}
+  #fx-hud::before, #fx-hud::after{
+    content:""; position:absolute; left:50%; top:50%; transform:translate(-50%, -50%);
+    width:220px; height:220px; border:2px solid rgba(127,255,212,.7); border-radius:50%;
+    animation:spin 2.2s linear infinite;
+  }
+  #fx-hud::after{width:80px; height:80px; border-color:rgba(255,255,255,.8); animation:spin 1.4s linear infinite reverse}
+  @keyframes spin{to{transform:translate(-50%, -50%) rotate(360deg)}}
+
+  /* Vortex transition */
+  .vortex #scene{animation:vortex 0.9s ease both}
+  @keyframes vortex{ 
+    0%{filter:none; transform:none}
+    70%{filter:hue-rotate(90deg) contrast(130%); transform:scale(0.75) rotate(380deg)}
+    100%{filter:none; transform:none}
   }
 
-  /* Glowing border animation */
-  @keyframes glow {
-    0% { box-shadow: 0 0 15px #7b68ee, 0 0 30px #ba9eff; }
-    100% { box-shadow: 0 0 25px #f7a8f8, 0 0 50px #c6fff6; }
-  }
+  /* Layout */
+  #ui{position:fixed; z-index:10; left:12px; top:12px; display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+  #ui .pill{background:#101327; border:1px solid #2a2f55; padding:8px 12px; border-radius:999px; box-shadow:0 0 0 1px #000 inset; display:flex; gap:10px; align-items:center}
+  #ui label{font-size:12px; opacity:.9}
+  #ui select, #ui button, #ui input[type="checkbox"]{accent-color:var(--accent); background:#171a33; color:var(--text); border:1px solid #2a2f55; border-radius:10px; padding:6px 10px; font-size:12px}
+  #ui button{cursor:pointer}
 
-  .inner {
-    position: relative;
-    width: 100%;
-    height: 100%;
-    transition: transform 1s;
-    transform-style: preserve-3d;
-  }
+  #scene{position:relative; display:grid; place-items:center; height:100vh; perspective:1400px;}
 
-  .card.flipped .inner {
-    transform: rotateY(180deg);
-  }
+  .card-wrap{position:relative; width:360px; height:520px; transform-style:preserve-3d; transition:transform .9s cubic-bezier(.2,.8,.2,1)}
+  .card{position:absolute; inset:0; background:var(--card); border-radius:24px; box-shadow:0 20px 60px rgba(0,0,0,.65), 0 0 0 1px rgba(255,255,255,.07) inset; overflow:hidden; transform-style:preserve-3d}
 
-  .front, .back {
-    position: absolute;
-    width: 100%;
-    height: 100%;
-    border-radius: 15px;
-    background: #222;
-    box-shadow: 0 15px 40px rgba(0,0,0,0.4);
-    backface-visibility: hidden;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    color: white;
-  }
+  /* Flip */
+  .card-face{position:absolute; inset:0; backface-visibility:hidden}
+  .back{transform:rotateY(180deg)}
+  .flipped .card-wrap{transform:rotateY(180deg)}
 
-  .front {
-    background: linear-gradient(135deg, #7b68ee, #ba9eff);
-  }
+  /* Gravity float */
+  .floaty{animation:floaty 6s ease-in-out infinite}
+  @keyframes floaty{0%{transform:translateY(-6px)}50%{transform:translateY(6px)}100%{transform:translateY(-6px)}}
 
-  .front img {
-    width: 120px;
-    height: 120px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 4px solid rgba(255,255,255,0.8);
-    margin-bottom: 20px;
-  }
+  /* Snake crawl border (SVG dashed stroke) */
+  .snake{position:absolute; inset:0; pointer-events:none}
+  .snake svg{position:absolute; inset:-8px; width:calc(100% + 16px); height:calc(100% + 16px)}
+  .snake rect{fill:none; stroke:url(#snakeGrad); stroke-width:6; stroke-dasharray:18 10; animation:dash 2.2s linear infinite}
+  @keyframes dash{to{stroke-dashoffset:-400}}
 
-  .front h2 {
-    font-size: 1.8rem;
-    margin: 0;
-  }
+  /* Front content */
+  .front{display:grid; grid-template-rows: 260px 1fr;}
+  .photo{position:relative; background:
+      radial-gradient(140px 70px at 70% 30%, rgba(255,255,255,.12), transparent 60%),
+      var(--friend-photo);
+    background-size:cover; background-position:center; filter:saturate(1.05) contrast(1.05)}
+  .photo::after{content:""; position:absolute; inset:0; background:radial-gradient(400px 220px at 20% 0%, rgba(123,104,238,.25), transparent 70%)}
 
-  .back {
-    background: linear-gradient(135deg, #f7a8f8, #c6fff6);
-    transform: rotateY(180deg);
-    padding: 20px;
-    text-align: center;
-    font-size: 1.2rem;
-    line-height: 1.4;
-    color: #111;
-  }
+  .front-info{padding:18px 18px 22px; display:flex; flex-direction:column; gap:12px}
+  .badges{display:flex; gap:8px; flex-wrap:wrap}
+  .badge{font-size:11px; padding:6px 10px; border-radius:999px; background:#15173a; border:1px solid #28306d}
 
-  /* Tilt effect */
-  .card:hover .inner {
-    transform: rotateY(10deg) rotateX(5deg);
-  }
+  /* Liquid Fill Name (SVG filter) */
+  .name{display:grid; place-items:center;}
+  .name svg{width:100%; height:76px}
+  .sub{font-size:13px; opacity:.85}
 
-  /* Spark effect */
-  .spark {
-    position: absolute;
-    width: 6px;
-    height: 6px;
-    background: yellow;
-    border-radius: 50%;
-    animation: sparkAnim 0.6s ease-out forwards;
-    pointer-events: none;
+  /* Mirror reflection at flip */
+  .mirror{position:absolute; inset:0; pointer-events:none; transform:translateZ(1px)}
+  .mirror .reflect{position:absolute; left:0; right:0; bottom:-45%; height:45%; transform:scaleY(-1); background:linear-gradient(to bottom, rgba(255,255,255,.2), rgba(255,255,255,0)); filter:blur(6px); opacity:.35;}
+
+  /* Back content (frost + message) */
+  .back{
+    display:grid; grid-template-rows:120px 1fr 70px; align-items:center;
+    background:linear-gradient(135deg, #0e1628, #182949);
   }
-  @keyframes sparkAnim {
-    0% { transform: scale(1) translate(0,0); opacity: 1; }
-    100% { transform: scale(0.5) translate(var(--tx), var(--ty)); opacity: 0; }
+  .back .frost{
+    position:absolute; inset:0; background:
+      radial-gradient(300px 200px at 20% 10%, rgba(200,230,255,.25), transparent 60%),
+      repeating-linear-gradient(60deg, rgba(255,255,255,.1) 0 2px, transparent 2px 6px);
+    backdrop-filter:blur(6px) saturate(1.15);
+    transition:opacity .7s ease; pointer-events:none;
   }
+  .back.cracked .frost{opacity:0}
+  .crack-layer{position:absolute; inset:0; pointer-events:none}
+  .crack{position:absolute; width:120px; height:2px; background:linear-gradient(90deg, transparent, #e9f6ff, transparent); opacity:.75}
+
+  .back .msg{padding:20px; display:grid; place-items:center; text-align:center}
+  .back .msg h3{margin:0 0 8px; font-size:24px}
+  .back .msg p{margin:0; opacity:.9}
+
+  .back .footer{display:flex; align-items:center; justify-content:center; gap:10px}
+  .footer button{background:#101327; border:1px solid #2a2f55; color:var(--text); padding:10px 14px; border-radius:12px; cursor:pointer}
+
+  /* Disco Mode */
+  .disco .card{animation:discoPulse 1.5s ease infinite}
+  @keyframes discoPulse{0%{box-shadow:0 0 0 1px rgba(255,255,255,.06) inset, 0 0 30px rgba(255,0,255,.0)}50%{filter:hue-rotate(120deg); box-shadow:0 0 0 1px rgba(255,255,255,.1) inset, 0 0 50px rgba(0,255,255,.45)}100%{box-shadow:0 0 0 1px rgba(255,255,255,.06) inset, 0 0 30px rgba(255,0,255,.0)}}
+
+  /* Skins */
+  body[data-skin="arcade"] .card{image-rendering:pixelated}
+  body[data-skin="arcade"] #scanlines{display:block}
+  #scanlines{display:none; pointer-events:none; position:fixed; inset:0; background:repeating-linear-gradient( to bottom, rgba(255,255,255,.04) 0 1px, transparent 1px 3px ); mix-blend-mode:overlay; z-index:2}
+
+  body[data-skin="hellfire"] .card{background:radial-gradient(200px 150px at 50% 0%, rgba(255,80,0,.15), transparent 60%), #141017; box-shadow:0 0 40px rgba(255,40,0,.25), 0 0 0 1px rgba(255,120,0,.15) inset}
+  body[data-skin="hellfire"] .card::after{content:""; position:absolute; inset:-20% -10% auto; height:50%; background:conic-gradient(from 0deg, rgba(255,150,0,.15), transparent, rgba(255,0,0,.15)); filter:blur(18px); animation:smoke 6s ease-in-out infinite}
+  @keyframes smoke{50%{transform:translateY(6px)} 100%{transform:translateY(0)}}
+
+  body[data-skin="frost"] .card{background:linear-gradient(135deg, #0f1d2f, #193453); box-shadow:0 0 40px rgba(160,220,255,.2)}
+  body[data-skin="frost"] .back .frost{opacity:1}
+
+  body[data-skin="zombie"] .card{background:linear-gradient(180deg, #0f160f, #0a100a)}
+  body[data-skin="zombie"] .name svg text{filter:drop-shadow(0 2px 0 #00ff88)}
+  body[data-skin="zombie"] .slime{position:absolute; inset:auto 0 0 0; height:16px; background:repeating-linear-gradient(90deg, #00ff88 0 14px, #00cc66 14px 28px); filter:blur(2px) opacity(.6)}
+
+  /* Cursor dodge (Mouse Chase) */
+  .card-wrap.dodge{transition:transform .2s ease}
+
+  /* Mini Game indicator */
+  .minigame{position:absolute; inset:0; display:grid; place-items:center; z-index:5; pointer-events:none; opacity:0; transition:opacity .3s}
+  .minigame.active{opacity:1}
+  .reticle{width:120px; height:120px; border:3px dashed #fff; border-radius:50%; display:grid; place-items:center; animation:spin 3s linear infinite}
+  .dot{width:18px; height:18px; border-radius:50%; background:#fff; animation:orbit 1.6s linear infinite}
+  @keyframes orbit{from{transform:translateX(52px)} 50%{transform:translateX(-52px)} to{transform:translateX(52px)}}
+
+  /* Achievement toast */
+  .toast{position:fixed; right:14px; bottom:14px; background:#111427; color:#e9f1ff; border:1px solid #2a2f55; border-radius:14px; padding:10px 14px; box-shadow:0 10px 30px rgba(0,0,0,.4); display:none; z-index:12}
+  .toast.show{display:block; animation:pop .4s ease}
+  @keyframes pop{from{transform:translateY(8px); opacity:0} to{transform:none; opacity:1}}
+
+  /* Hidden helpers */
+  .sr-only{position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0, 0, 0, 0); white-space:nowrap; border:0}
 </style>
 </head>
-<body>
+<body data-skin="galaxy">
+  <canvas id="bg-stars"></canvas>
+  <div id="scanlines"></div>
+  <canvas id="fx-lightning"></canvas>
+  <canvas id="fx-burst"></canvas>
+  <div id="fx-hud"></div>
+  <div id="fx-flash"></div>
 
-<!-- Particles -->
-<script>
-  for(let i=0;i<30;i++){
-    const p=document.createElement('div');
-    p.className='particle';
-    const size=Math.random()*4+2;
-    p.style.width=size+'px';
-    p.style.height=size+'px';
-    p.style.left=Math.random()*100+'vw';
-    p.style.animationDuration=(Math.random()*5+5)+'s';
-    p.style.animationDelay=Math.random()*-10+'s';
-    document.body.appendChild(p);
-  }
-</script>
-
-<div class="card" id="card">
-  <div class="inner">
-    <div class="front">
-      <img src="Screenshot 2025-08-15 003635.png" alt="Friend Pic">
-      <h2>Omkar beech</h2>
+  <div id="ui">
+    <div class="pill">
+      <label>Skin</label>
+      <select id="skinPick">
+        <option value="galaxy">🌌 Galaxy</option>
+        <option value="arcade">🎮 8‑bit Arcade</option>
+        <option value="hellfire">🔥 Hellfire</option>
+        <option value="frost">❄ Frozen</option>
+        <option value="zombie">🧟 Zombie</option>
+      </select>
     </div>
-    <div class="back">
-      <p>Hey! Just wanted to say you're dumb- i mean awosome 🚀<br>
-      Here's a cooler card than your cube 😎</p>
+    <div class="pill">
+      <button id="btnDisco">🪩 Disco Mode</button>
+      <button id="btnLightning">⚡ Lightning</button>
+      <button id="btnFlip">🔁 Flip</button>
+      <button id="btnChaos">🧪 Chaos</button>
     </div>
   </div>
-</div>
+
+  <main id="scene" class="floaty">
+    <div class="card-wrap" id="cardWrap">
+      <article class="card" id="card">
+        <div class="snake">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="snakeGrad" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#8be9fd"/>
+                <stop offset="50%" stop-color="#bd93f9"/>
+                <stop offset="100%" stop-color="#50fa7b"/>
+              </linearGradient>
+            </defs>
+            <rect x="4" y="4" width="92" height="92" rx="14" ry="14"/>
+          </svg>
+        </div>
+
+        <!-- FRONT -->
+        <section class="card-face front">
+          <div class="photo"></div>
+          <div class="front-info">
+            <div class="name">
+              <svg viewBox="0 0 1200 200" preserveAspectRatio="xMidYMid meet">
+                <defs>
+                  <filter id="liquid" x="-20%" y="-100%" width="140%" height="300%">
+                    <feTurbulence type="turbulence" baseFrequency="0.007" numOctaves="3" seed="3" result="turb"/>
+                    <feDisplacementMap in="SourceGraphic" in2="turb" scale="25" xChannelSelector="R" yChannelSelector="G"/>
+                  </filter>
+                  <linearGradient id="lava" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#7dfdff"/>
+                    <stop offset="50%" stop-color="#ff7ad9"/>
+                    <stop offset="100%" stop-color="#ffd36e"/>
+                  </linearGradient>
+                </defs>
+                <text x="50%" y="55%" dominant-baseline="middle" text-anchor="middle" font-size="110" font-weight="800" fill="url(#lava)" filter="url(#liquid)" style="letter-spacing:2px;">
+                  <!-- Name injected by JS into <tspan> for accessibility -->
+                  <tspan id="friendName"></tspan>
+                </text>
+              </svg>
+            </div>
+            <div class="sub">Click to flip • Dodge the cursor • Secret mini‑game</div>
+            <div class="badges">
+              <span class="badge">🌀 Vortex</span>
+              <span class="badge">⚡ Lightning</span>
+              <span class="badge">💣 Explosion</span>
+              <span class="badge">🐍 Snake Border</span>
+            </div>
+          </div>
+          <div class="mirror"><div class="reflect"></div></div>
+          <div class="minigame" id="minigame">
+            <div class="reticle"><div class="dot"></div></div>
+            <span class="sr-only">Click when the dot is inside the ring</span>
+          </div>
+          <div class="slime"></div>
+        </section>
+
+        <!-- BACK -->
+        <section class="card-face back" id="back">
+          <div class="frost" id="frost"></div>
+          <div class="crack-layer" id="cracks"></div>
+          <header style="display:grid; place-items:center; padding:10px; opacity:.9">
+            <strong>Secret Message</strong>
+          </header>
+          <div class="msg">
+            <div>
+              <h3 id="msgTitle">You have unlocked a vibe.</h3>
+              <p id="msgBody">“Cooler Than Omkar’s Cube” badge acquired. 🎖️</p>
+            </div>
+          </div>
+          <div class="footer">
+            <button id="btnAgain">🔮 Mystery Again</button>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <svg width="0" height="0" style="position:absolute">
+    <!-- Used by lightning glow blur -->
+    <filter id="blur10"><feGaussianBlur stdDeviation="10"/></filter>
+  </svg>
 
 <script>
+(function(){
+  const body = document.body;
+  const scene = document.getElementById('scene');
+  const cardWrap = document.getElementById('cardWrap');
   const card = document.getElementById('card');
-  card.addEventListener('click', (e) => {
-    card.classList.toggle('flipped');
+  const back = document.getElementById('back');
+  const minigame = document.getElementById('minigame');
+  const frost = document.getElementById('frost');
+  const cracks = document.getElementById('cracks');
 
-    // Spark burst
-    for(let i=0;i<8;i++){
-      const spark=document.createElement('div');
-      spark.className='spark';
-      spark.style.left=(e.clientX-card.offsetLeft)+'px';
-      spark.style.top=(e.clientY-card.offsetTop)+'px';
-      spark.style.setProperty('--tx',(Math.random()*100-50)+'px');
-      spark.style.setProperty('--ty',(Math.random()*100-50)+'px');
-      document.body.appendChild(spark);
-      setTimeout(()=>spark.remove(),600);
+  const lightningCanvas = document.getElementById('fx-lightning');
+  const burstCanvas = document.getElementById('fx-burst');
+  const flash = document.getElementById('fx-flash');
+  const hud = document.getElementById('fx-hud');
+  const stars = document.getElementById('bg-stars');
+
+  const skinPick = document.getElementById('skinPick');
+  const btnDisco = document.getElementById('btnDisco');
+  const btnLightning = document.getElementById('btnLightning');
+  const btnFlip = document.getElementById('btnFlip');
+  const btnChaos = document.getElementById('btnChaos');
+  const btnAgain = document.getElementById('btnAgain');
+
+  const friendNameEl = document.getElementById('friendName');
+  friendNameEl.textContent = getComputedStyle(document.documentElement).getPropertyValue('--friend-name').replaceAll('"','').trim() || 'Friend';
+
+  // Setup galaxy starfield
+  let sctx; resizeCanvas(stars); sctx = stars.getContext('2d');
+  let starArr = Array.from({length: 250}, ()=>({x:Math.random()*stars.width, y:Math.random()*stars.height, z:Math.random()*2+0.5, r:Math.random()*1.5+0.2}));
+  function drawStars(){
+    sctx.clearRect(0,0,stars.width, stars.height);
+    for(const s of starArr){
+      s.y += 0.04*s.z; if(s.y>stars.height) s.y= -2;
+      sctx.globalAlpha = 0.5 + Math.random()*0.5;
+      sctx.beginPath(); sctx.arc(s.x, s.y, s.r, 0, Math.PI*2); sctx.fillStyle = '#cfe9ff'; sctx.fill();
+    }
+    requestAnimationFrame(drawStars);
+  }
+  drawStars();
+
+  // Lightning FX
+  let lctx; resizeCanvas(lightningCanvas); lctx = lightningCanvas.getContext('2d');
+  function lightningBolt(){
+    const {width:w, height:h} = lightningCanvas;
+    const startX = Math.random()*w, startY = -20; const endX = Math.random()*w, endY = Math.random()*h*0.7 + h*0.2;
+    let x=startX, y=startY, segments=[]; let steps = 25 + Math.floor(Math.random()*15);
+    for(let i=0;i<steps;i++){
+      const nx = x + (endX - startX)/steps + (Math.random()*40-20);
+      const ny = y + (endY - startY)/steps + (Math.random()*30-10);
+      segments.push([x,y,nx,ny]); x=nx; y=ny;
+    }
+    lctx.clearRect(0,0,w,h);
+    lctx.lineWidth = 2.5; lctx.strokeStyle = 'rgba(130,220,255,0.95)'; lctx.shadowColor = 'rgba(130,220,255,1)'; lctx.shadowBlur = 18;
+    lctx.beginPath(); lctx.moveTo(startX,startY);
+    for(const s of segments){ lctx.lineTo(s[2], s[3]); }
+    lctx.stroke();
+    // branch
+    if(Math.random()>0.4){ lctx.beginPath(); lctx.moveTo(x,y); lctx.lineTo(x+ (Math.random()*120-60), y+ (Math.random()*80-20)); lctx.stroke(); }
+    setTimeout(()=>{lctx.clearRect(0,0,w,h)}, 140);
+  }
+
+  // Burst (Explosion) FX
+  let bctx; resizeCanvas(burstCanvas); bctx = burstCanvas.getContext('2d');
+  function burst(x, y){
+    const parts = Array.from({length: 60}, ()=>({
+      x, y, a:Math.random()*Math.PI*2, v: Math.random()*6+2, r:Math.random()*2+1, life: 30+Math.random()*20
+    }));
+    function step(){
+      bctx.clearRect(0,0,burstCanvas.width, burstCanvas.height);
+      for(const p of parts){
+        p.x += Math.cos(p.a)*p.v; p.y += Math.sin(p.a)*p.v; p.v*=0.96; p.life--; 
+        bctx.globalAlpha = Math.max(p.life/50, 0);
+        bctx.beginPath(); bctx.arc(p.x, p.y, p.r, 0, Math.PI*2); bctx.fillStyle = '#ffd36e'; bctx.fill();
+      }
+      if(parts.some(p=>p.life>0)) requestAnimationFrame(step);
+    }
+    step();
+  }
+
+  // Frost cracks
+  function makeCracks(){
+    cracks.innerHTML='';
+    for(let i=0;i<16;i++){
+      const c = document.createElement('div'); c.className='crack';
+      c.style.left = (Math.random()*80+10)+'%'; c.style.top=(Math.random()*80+10)+'%';
+      c.style.transform = 'rotate('+(Math.random()*180)+'deg)';
+      cracks.appendChild(c);
+    }
+  }
+  makeCracks();
+
+  // Mystery messages/images
+  const messages = [
+    {t:'Badge Unlocked', b:'“Cooler Than Omkar’s Cube” 🧊', img:null},
+    {t:'Certified Legend', b:'You just bent space‑time to flip this card.', img:null},
+    {t:'Friendship Level Up', b:'+100 XP • New title: Chaos Conductor', img:null},
+    {t:'Pixel Secret', b:'Up, Up, Down, Down, Left, Right, Flip.', img:null},
+    {t:'Alien Transmission', b:'01000110 01010010 01001001 01000101 01001110 01000100', img:null}
+  ];
+  function randomMsg(){
+    const m = messages[Math.floor(Math.random()*messages.length)];
+    document.getElementById('msgTitle').textContent = m.t;
+    document.getElementById('msgBody').textContent = m.b;
+  }
+
+  // Mouse chase (dodge)
+  let dodgeCooldown=0;
+  window.addEventListener('mousemove', (e)=>{
+    const rect = cardWrap.getBoundingClientRect();
+    const cx = rect.left + rect.width/2, cy = rect.top + rect.height/2;
+    const dx = e.clientX - cx, dy = e.clientY - cy; const dist = Math.hypot(dx,dy);
+    if(dist < 180 && dodgeCooldown<=0){
+      const awayX = -dx/dist * 28; const awayY = -dy/dist * 28;
+      cardWrap.classList.add('dodge');
+      cardWrap.style.transform = `translate(${awayX}px, ${awayY}px)`;
+      dodgeCooldown=1; setTimeout(()=>{dodgeCooldown=0; cardWrap.style.transform=''; cardWrap.classList.remove('dodge')}, 200);
     }
   });
-</script>
 
+  // Mini game: need to click when dot is within the ring center (timing)
+  let miniReady=false; let miniTimer=null;
+  function startMini(){
+    minigame.classList.add('active'); miniReady=false;
+    miniTimer = setInterval(()=>{ miniReady = !miniReady; }, 400);
+    setTimeout(()=>{ clearInterval(miniTimer); minigame.classList.remove('active'); flipSequence(); }, 2800); // auto proceed
+  }
+
+  // Full flip sequence with effects
+  function flipSequence(){
+    // HUD lock-on
+    hud.classList.add('active');
+    setTimeout(()=>{ hud.classList.remove('active'); }, 700);
+
+    // Vortex
+    body.classList.add('vortex');
+    setTimeout(()=> body.classList.remove('vortex'), 900);
+
+    // Flash
+    flash.classList.add('flash');
+
+    // Lightning + burst
+    lightningBolt();
+    const rect = cardWrap.getBoundingClientRect();
+    burst(rect.left+rect.width/2, rect.top+rect.height/2);
+
+    // Explosion transition then flip
+    setTimeout(()=>{
+      card.classList.add('explode'); // (visual handled by burst)
+      scene.classList.toggle('flipped');
+      // Frost crack reveal
+      setTimeout(()=>{ back.classList.add('cracked'); }, 500);
+      // Achievement toast
+      setTimeout(()=>toast('🏆 You unlocked “Cooler Than Omkar’s Cube”'), 700);
+    }, 160);
+  }
+
+  // Click logic with mini‑game check
+  card.addEventListener('click', (e)=>{
+    // if already flipped, simple flash + mystery again
+    if(scene.classList.contains('flipped')){ randomMsg(); flash.classList.add('flash'); return; }
+
+    startMini();
+  });
+
+  // Buttons
+  btnFlip.addEventListener('click', flipSequence);
+  btnDisco.addEventListener('click', ()=> body.classList.toggle('disco'));
+  btnLightning.addEventListener('click', lightningBolt);
+  btnChaos.addEventListener('click', ()=>{
+    body.classList.add('disco'); lightningBolt(); flipSequence();
+    setTimeout(()=>{lightningBolt()}, 280);
+  });
+  btnAgain.addEventListener('click', randomMsg);
+
+  // Skin switcher
+  skinPick.addEventListener('change', e=>{
+    body.setAttribute('data-skin', e.target.value);
+  });
+
+  // Crack remove on back click (frost effect fully gone)
+  back.addEventListener('click', ()=> back.classList.add('cracked'));
+
+  // Resize canvases
+  window.addEventListener('resize', ()=>{ resizeCanvas(lightningCanvas); resizeCanvas(burstCanvas); resizeCanvas(stars); });
+  function resizeCanvas(c){ c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio; c.style.width=innerWidth+'px'; c.style.height=innerHeight+'px'; const ctx = c.getContext('2d'); ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0); }
+
+  // Toast
+  const toastEl = document.createElement('div'); toastEl.className='toast'; document.body.appendChild(toastEl);
+  function toast(msg){ toastEl.textContent = msg; toastEl.classList.add('show'); setTimeout(()=>toastEl.classList.remove('show'), 2600); }
+
+  // Accessibility: space/enter flips
+  card.setAttribute('tabindex','0');
+  card.addEventListener('keydown', (e)=>{ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); flipSequence(); }});
+
+  // Initial mystery message
+  randomMsg();
+})();
+</script>
 </body>
 </html>
+
+
